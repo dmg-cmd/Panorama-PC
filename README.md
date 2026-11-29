@@ -1,6 +1,6 @@
 # Proyecto Panorama (Alternativa Libre a Microsoft ICE)
 
-**Versión:** `0.3.5`
+**Versión:** `0.3.6`
 
 Ensamblador de panoramas moderno, multiplataforma y de código abierto (FOSS) inspirado en **Microsoft Image Composite Editor (ICE) 2.0.3.0**, optimizado para fotografías tomadas con **zoom (teleobjetivo)** y mosaicos de alta resolución.
 

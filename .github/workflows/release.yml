@@ -52,20 +52,20 @@ jobs:
         if: matrix.platform == 'win64'
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Panorama --paths src src/panorama/gui.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Panorama --icon assets/panorama.ico --add-data "assets;assets" --paths src src/panorama/gui.py
           Move-Item -Force dist/Panorama.exe ${{ matrix.artifact }}
 
       - name: Compilar binario Linux (.tar.gz)
         if: matrix.platform == 'linux-x86_64'
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Panorama --paths src src/panorama/gui.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Panorama --add-data "assets:assets" --paths src src/panorama/gui.py
           chmod +x dist/Panorama
           tar -czf ${{ matrix.artifact }} -C dist Panorama
 
       - name: Compilar aplicación macOS (.app en .zip)
         if: matrix.platform == 'macos'
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Panorama --paths src src/panorama/gui.py
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Panorama --icon assets/panorama.png --add-data "assets:assets" --paths src src/panorama/gui.py
           ditto -c -k --sequesterRsrc --keepParent dist/Panorama.app ${{ matrix.artifact }}
 
       - name: Subir artefacto de compilación

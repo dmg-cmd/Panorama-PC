@@ -1,6 +1,6 @@
 [project]
 name = "panorama"
-version = "0.3.5"
+version = "0.3.6"
 description = "Ensamblador de panoramas FOSS multiplataforma inspirado en Microsoft ICE, optimizado para fotos con zoom y mosaicos de alta resolución."
 readme = "README.md"
 requires-python = ">=3.11"

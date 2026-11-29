@@ -10,9 +10,10 @@ import sys
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, QSettings, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
+    QActionGroup,
     QBrush,
     QColor,
     QIcon,
@@ -290,6 +291,10 @@ class MainWindow(QMainWindow):
         self._pending_export_path: Path | None = None
         self._worker: StitchWorker | None = None
         self._thumb_worker: ThumbnailWorker | None = None
+        self._settings = QSettings("Panorama", "Panorama")
+        self._theme_mode: str = str(self._settings.value("theme_mode", "system"))
+        if self._theme_mode not in {"system", "light", "dark"}:
+            self._theme_mode = "system"
 
         self._recompose_timer = QTimer(self)
         self._recompose_timer.setSingleShot(True)
@@ -297,11 +302,14 @@ class MainWindow(QMainWindow):
         self._recompose_timer.timeout.connect(self._on_recompose_timeout)
 
         self._build_ui()
+        self.apply_theme(self._theme_mode, persist=False)
 
     def _build_ui(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
         root_layout = QHBoxLayout(central)
+        root_layout.setContentsMargins(10, 10, 10, 10)
+        root_layout.setSpacing(8)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         root_layout.addWidget(splitter)
@@ -435,10 +443,13 @@ class MainWindow(QMainWindow):
         run_layout = QVBoxLayout(grp_run)
         self.btn_preview = QPushButton("Vista Previa Rápida (2.5 MP)")
         self.btn_preview.setStyleSheet(
-            "QPushButton { background-color: #2d6cdf; color: white; font-weight: bold; padding: 8px; }"
+            "QPushButton { background-color: #2d6cdf; color: white; font-weight: bold; "
+            "padding: 8px; border-radius: 6px; } "
+            "QPushButton:hover { background-color: #3b7bf0; } "
+            "QPushButton:disabled { background-color: #6c757d; color: #d0d4d9; }"
         )
         self.btn_full = QPushButton("Ensamblar Resolución Completa")
-        self.btn_full.setStyleSheet("QPushButton { padding: 7px; }")
+        self.btn_full.setStyleSheet("QPushButton { padding: 7px; border-radius: 6px; }")
         self.btn_preview.clicked.connect(lambda: self._start_stitch(preview=True))
         self.btn_full.clicked.connect(lambda: self._start_stitch(preview=False))
         run_layout.addWidget(self.btn_preview)
@@ -496,7 +507,10 @@ class MainWindow(QMainWindow):
         self.btn_uncheck_all.clicked.connect(lambda: self._set_all_checked(False))
         self.btn_gallery_stitch = QPushButton("Realizar Panorámica")
         self.btn_gallery_stitch.setStyleSheet(
-            "QPushButton { background-color: #2d6cdf; color: white; font-weight: bold; padding: 6px 12px; }"
+            "QPushButton { background-color: #2d6cdf; color: white; font-weight: bold; "
+            "padding: 6px 12px; border-radius: 6px; } "
+            "QPushButton:hover { background-color: #3b7bf0; } "
+            "QPushButton:disabled { background-color: #6c757d; color: #d0d4d9; }"
         )
         self.btn_gallery_stitch.clicked.connect(lambda: self._start_stitch(preview=True))
 
@@ -586,10 +600,44 @@ class MainWindow(QMainWindow):
         splitter.addWidget(self.right_stack)
         splitter.setStretchFactor(1, 1)
 
-        # Acción rápida en barra de menú.
+        # Acción rápida y selector de tema en la barra de menú.
         fit_action = QAction("Ajustar vista", self)
         fit_action.triggered.connect(self.viewer.fit_to_window)
         self.menuBar().addAction(fit_action)
+
+        theme_menu = self.menuBar().addMenu("Tema")
+        self._theme_actions: dict[str, QAction] = {}
+        theme_group = QActionGroup(self)
+        theme_group.setExclusive(True)
+        for mode, label in (
+            ("system", "Seguir al sistema"),
+            ("light", "Claro"),
+            ("dark", "Oscuro"),
+        ):
+            act = QAction(label, self, checkable=True)
+            act.setChecked(mode == self._theme_mode)
+            act.triggered.connect(lambda _checked, m=mode: self.apply_theme(m))
+            theme_group.addAction(act)
+            theme_menu.addAction(act)
+            self._theme_actions[mode] = act
+
+        self._theme_corner = QWidget(self.menuBar())
+        theme_corner_layout = QHBoxLayout(self._theme_corner)
+        theme_corner_layout.setContentsMargins(0, 2, 8, 2)
+        theme_corner_layout.setSpacing(6)
+        theme_corner_layout.addWidget(QLabel("Tema:", self._theme_corner))
+        self.cmb_theme = QComboBox(self._theme_corner)
+        self.cmb_theme.addItem("Sistema", "system")
+        self.cmb_theme.addItem("Claro", "light")
+        self.cmb_theme.addItem("Oscuro", "dark")
+        idx_theme = self.cmb_theme.findData(self._theme_mode)
+        if idx_theme >= 0:
+            self.cmb_theme.setCurrentIndex(idx_theme)
+        self.cmb_theme.currentIndexChanged.connect(
+            lambda: self.apply_theme(str(self.cmb_theme.currentData()))
+        )
+        theme_corner_layout.addWidget(self.cmb_theme)
+        self.menuBar().setCornerWidget(self._theme_corner, Qt.Corner.TopRightCorner)
 
     # --- Drag & Drop ---
     def dragEnterEvent(self, event) -> None:
@@ -1146,26 +1194,130 @@ class MainWindow(QMainWindow):
             return
         self._save_image_to_path(self._last_result.image, target)
 
+    def apply_theme(self, mode: str, persist: bool = True) -> None:
+        """Aplica el tema elegido ('system', 'light' o 'dark') a toda la GUI."""
+        if mode not in {"system", "light", "dark"}:
+            mode = "system"
+        self._theme_mode = mode
+        if persist:
+            self._settings.setValue("theme_mode", mode)
 
-def _apply_dark_theme(app: QApplication) -> None:
+        app = QApplication.instance()
+        is_dark = _apply_theme(app, mode) if isinstance(app, QApplication) else (mode == "dark")
+
+        # Sincronizar menú y combo sin disparar señales recursivas.
+        if mode in self._theme_actions:
+            self._theme_actions[mode].setChecked(True)
+        idx = self.cmb_theme.findData(mode)
+        if idx >= 0 and self.cmb_theme.currentIndex() != idx:
+            self.cmb_theme.blockSignals(True)
+            self.cmb_theme.setCurrentIndex(idx)
+            self.cmb_theme.blockSignals(False)
+
+        if is_dark:
+            self.viewer.setBackgroundBrush(QColor("#14161b"))
+            self.lbl_count.setStyleSheet("color: #9aa0a6; font-size: 11px;")
+            self.list_files.setStyleSheet(
+                "QListWidget::indicator { width: 26px; height: 26px; } "
+                "QListWidget::indicator:unchecked { "
+                "  background-color: #2b303a; border: 3px solid #5aa9ff; border-radius: 5px; "
+                "} "
+                "QListWidget::indicator:unchecked:hover { "
+                "  background-color: #3a414f; border: 3px solid #99ccff; "
+                "} "
+                "QListWidget::item { border-radius: 6px; padding: 4px; }"
+            )
+        else:
+            self.viewer.setBackgroundBrush(QColor("#eef1f5"))
+            self.lbl_count.setStyleSheet("color: #57606a; font-size: 11px;")
+            self.list_files.setStyleSheet(
+                "QListWidget::indicator { width: 26px; height: 26px; } "
+                "QListWidget::indicator:unchecked { "
+                "  background-color: #ffffff; border: 3px solid #2563eb; border-radius: 5px; "
+                "} "
+                "QListWidget::indicator:unchecked:hover { "
+                "  background-color: #e8f0fe; border: 3px solid #1d4ed8; "
+                "} "
+                "QListWidget::item { border-radius: 6px; padding: 4px; }"
+            )
+
+
+def _resolve_app_icon() -> QIcon:
+    """Localiza el ícono de la aplicación en desarrollo o empaquetado PyInstaller."""
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        base = Path(meipass)
+        candidates.extend([base / "assets" / "panorama.png", base / "assets" / "panorama.ico"])
+    repo_root = Path(__file__).resolve().parents[2]
+    candidates.extend([repo_root / "assets" / "panorama.png", repo_root / "assets" / "panorama.ico"])
+    for path in candidates:
+        if path.is_file():
+            return QIcon(str(path))
+    return QIcon()
+
+
+def _detect_system_dark(app: QApplication) -> bool:
+    """Detecta si el sistema operativo está usando tema oscuro."""
+    try:
+        scheme = app.styleHints().colorScheme()
+        if scheme == Qt.ColorScheme.Dark:
+            return True
+        if scheme == Qt.ColorScheme.Light:
+            return False
+    except Exception:
+        pass
+    win_color = app.palette().color(QPalette.ColorRole.Window)
+    return win_color.lightness() < 128
+
+
+def _apply_theme(app: QApplication, mode: str = "system") -> bool:
+    """Aplica tema oscuro o claro según 'system', 'light' o 'dark'. Devuelve True si es oscuro."""
     app.setStyle("Fusion")
+    is_dark = _detect_system_dark(app) if mode == "system" else (mode == "dark")
     pal = QPalette()
-    pal.setColor(QPalette.ColorRole.Window, QColor("#202228"))
-    pal.setColor(QPalette.ColorRole.WindowText, QColor("#e8eaed"))
-    pal.setColor(QPalette.ColorRole.Base, QColor("#181a1f"))
-    pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#282b33"))
-    pal.setColor(QPalette.ColorRole.Text, QColor("#e8eaed"))
-    pal.setColor(QPalette.ColorRole.Button, QColor("#2d313a"))
-    pal.setColor(QPalette.ColorRole.ButtonText, QColor("#e8eaed"))
-    pal.setColor(QPalette.ColorRole.Highlight, QColor("#2d6cdf"))
-    pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+    if is_dark:
+        pal.setColor(QPalette.ColorRole.Window, QColor("#1b1e24"))
+        pal.setColor(QPalette.ColorRole.WindowText, QColor("#e8eaed"))
+        pal.setColor(QPalette.ColorRole.Base, QColor("#14161b"))
+        pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#242830"))
+        pal.setColor(QPalette.ColorRole.Text, QColor("#e8eaed"))
+        pal.setColor(QPalette.ColorRole.Button, QColor("#2a2e37"))
+        pal.setColor(QPalette.ColorRole.ButtonText, QColor("#e8eaed"))
+        pal.setColor(QPalette.ColorRole.Highlight, QColor("#2d6cdf"))
+        pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+        pal.setColor(QPalette.ColorRole.PlaceholderText, QColor("#8b949e"))
+    else:
+        pal.setColor(QPalette.ColorRole.Window, QColor("#f5f7fa"))
+        pal.setColor(QPalette.ColorRole.WindowText, QColor("#1f2328"))
+        pal.setColor(QPalette.ColorRole.Base, QColor("#ffffff"))
+        pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#eef2f6"))
+        pal.setColor(QPalette.ColorRole.Text, QColor("#1f2328"))
+        pal.setColor(QPalette.ColorRole.Button, QColor("#e9edf3"))
+        pal.setColor(QPalette.ColorRole.ButtonText, QColor("#1f2328"))
+        pal.setColor(QPalette.ColorRole.Highlight, QColor("#2563eb"))
+        pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+        pal.setColor(QPalette.ColorRole.PlaceholderText, QColor("#6e7781"))
     app.setPalette(pal)
+    return is_dark
 
 
 def main() -> int:
     app = QApplication(sys.argv)
-    _apply_dark_theme(app)
+    icon = _resolve_app_icon()
+    if not icon.isNull():
+        app.setWindowIcon(icon)
     win = MainWindow()
+    if not icon.isNull():
+        win.setWindowIcon(icon)
+    try:
+        app.styleHints().colorSchemeChanged.connect(
+            lambda _scheme: win.apply_theme("system", persist=False)
+            if win._theme_mode == "system"
+            else None
+        )
+    except Exception:
+        pass
     win.show()
     return app.exec()
 

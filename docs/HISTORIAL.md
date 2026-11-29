@@ -2,6 +2,15 @@
 
 Registro cronológico de hitos y modificaciones del proyecto **Panorama**.
 
+## [0.3.6] - 2026-11-29
+
+### Agregado
+- **Ícono oficial de la aplicación** en [assets/panorama.png](../assets/panorama.png) y [assets/panorama.ico](../assets/panorama.ico) (con transparencia), integrado en [gui.py](../src/panorama/gui.py), [build_portable.bat](../build_portable.bat) y [.github/workflows/release.yml](../.github/workflows/release.yml).
+- **Selector de tema (`Sistema`, `Claro`, `Oscuro`)** en [gui.py](../src/panorama/gui.py) con persistencia mediante `QSettings`, detección automática del esquema del sistema operativo y adaptación dinámica del visor y tarjetas de galería.
+
+### Mejorado
+- Refinamiento visual de botones primarios (bordes redondeados, estados `:hover` y `:disabled`) y márgenes de la interfaz principal.
+
 ## [0.3.5] - 2026-11-29
 
 ### Agregado

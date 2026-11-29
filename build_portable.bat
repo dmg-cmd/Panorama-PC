@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 
 set "SCRIPT_DIR=%~dp0"
 set "PYTHON_EXE=%SCRIPT_DIR%.venv\Scripts\python.exe"
-set "VERSION=0.3.5"
+set "VERSION=0.3.6"
 
 if not exist "%PYTHON_EXE%" (
     echo [ERROR] No se encontro el entorno virtual en: %SCRIPT_DIR%.venv
@@ -25,6 +25,8 @@ echo [2/3] Generando ejecutable portable Panorama v%VERSION%...
     --onedir ^
     --windowed ^
     --name Panorama ^
+    --icon "%SCRIPT_DIR%assets\panorama.ico" ^
+    --add-data "%SCRIPT_DIR%assets;assets" ^
     --paths "%SCRIPT_DIR%src" ^
     "%SCRIPT_DIR%src\panorama\gui.py"
 if errorlevel 1 exit /b 1
