@@ -1,0 +1,22 @@
+# Documentación pesada / borradores locales / relevamientos privados
+docs/iconos/
+docs/INFORME_INGENIERIA_INVERSA_ICE.md
+
+# Python y entornos virtuales
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.spec
+
+# Caché, pruebas locales y temporales
+*.tmp
+*.cache
+.DS_Store
+Thumbs.db
+salida_test/
+prueba/
+.agents/
+release/

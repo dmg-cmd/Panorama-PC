@@ -1,0 +1,97 @@
+name: Compilar y Publicar Releases Multiplataforma
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Compilar (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win64
+            artifact: Panorama-win64.exe
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            artifact: Panorama-linux-x86_64.tar.gz
+          - os: macos-latest
+            platform: macos
+            artifact: Panorama-macos.zip
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Instalar dependencias y PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Ejecutar prueba de integración
+        env:
+          PYTHONPATH: src
+        run: |
+          python tests/test_pipeline.py
+
+      - name: Compilar ejecutable Windows (.exe único)
+        if: matrix.platform == 'win64'
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Panorama --paths src src/panorama/gui.py
+          Move-Item -Force dist/Panorama.exe ${{ matrix.artifact }}
+
+      - name: Compilar binario Linux (.tar.gz)
+        if: matrix.platform == 'linux-x86_64'
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Panorama --paths src src/panorama/gui.py
+          chmod +x dist/Panorama
+          tar -czf ${{ matrix.artifact }} -C dist Panorama
+
+      - name: Compilar aplicación macOS (.app en .zip)
+        if: matrix.platform == 'macos'
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Panorama --paths src src/panorama/gui.py
+          ditto -c -k --sequesterRsrc --keepParent dist/Panorama.app ${{ matrix.artifact }}
+
+      - name: Subir artefacto de compilación
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: ${{ matrix.artifact }}
+
+  release:
+    name: Publicar en GitHub Releases
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar artefactos compilados
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Publicar Release en GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Panorama ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            Panorama-win64.exe
+            Panorama-linux-x86_64.tar.gz
+            Panorama-macos.zip
