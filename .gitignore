@@ -10,6 +10,7 @@ __pycache__/
 dist/
 build/
 *.spec
+/Panorama.exe
 
 # Caché, pruebas locales y temporales
 *.tmp
